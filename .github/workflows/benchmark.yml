@@ -1,0 +1,80 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Measured builds per project
+        type: number
+        required: true
+        default: 5
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Benchmark ${{ matrix.project }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [gitlab, kibana, grafana]
+    env:
+      PROJECT: ${{ matrix.project }}
+      RUNS: ${{ inputs.runs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.12.0
+          package-manager-cache: false
+      - name: Prepare the pinned project
+        run: |
+          [[ "$RUNS" =~ ^[1-9][0-9]*$ ]] || { echo "Expected a positive run count"; exit 1; }
+          git submodule update --init --depth 1 -- "upstream/$PROJECT"
+          npm run generate -- "$PROJECT"
+      - name: Run benchmark
+        run: npm run benchmark -- "$PROJECT" "$RUNS"
+      - name: Upload samples and project report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: benchmark-ubuntu-24.04-${{ matrix.project }}
+          path: results/
+          if-no-files-found: error
+          overwrite: true
+
+  report:
+    name: Benchmark table
+    needs: benchmark
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.12.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: benchmark-ubuntu-24.04-*
+          merge-multiple: true
+          path: results
+      - name: Test benchmark helpers
+        run: node --test test/*.test.mjs
+      - name: Publish benchmark table
+        run: |
+          npm run benchmark -- report
+          cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload combined report
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: benchmark-table
+          path: results/
+          if-no-files-found: error
+          overwrite: true

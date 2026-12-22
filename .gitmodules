@@ -1,0 +1,15 @@
+[submodule "upstream/gitlab"]
+	path = upstream/gitlab
+	url = https://gitlab.com/gitlab-org/gitlab.git
+	branch = master
+	shallow = true
+[submodule "upstream/kibana"]
+	path = upstream/kibana
+	url = https://github.com/elastic/kibana.git
+	branch = main
+	shallow = true
+[submodule "upstream/grafana"]
+	path = upstream/grafana
+	url = https://github.com/grafana/grafana.git
+	branch = main
+	shallow = true
